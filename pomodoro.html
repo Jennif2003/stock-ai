@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🍅 番茄时钟</title>
+<style>
+  /* ===== Reset & Base ===== */
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --bg: #f5f7fa;
+    --surface: rgba(255,255,255,0.92);
+    --surface-border: rgba(255,255,255,0.5);
+    --text: #2d3436;
+    --text-secondary: #636e72;
+    --text-muted: #b2bec3;
+    --primary: #6c5ce7;
+    --primary-light: #a29bfe;
+    --focus-color: #6c5ce7;
+    --break-color: #00b894;
+    --shadow: 0 8px 32px rgba(0,0,0,0.08);
+    --radius: 20px;
+    --radius-sm: 12px;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --transition: 0.3s cubic-bezier(.4,0,.2,1);
+    --accent: var(--focus-color);
+  }
+  body.dark {
+    --bg: #1a1a2e;
+    --surface: rgba(30,30,50,0.92);
+    --surface-border: rgba(255,255,255,0.08);
+    --text: #eee;
+    --text-secondary: #bbb;
+    --text-muted: #666;
+    --shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  body {
+    font-family: var(--font);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: background var(--transition), color var(--transition);
+    padding: 20px;
+  }
+  /* ===== Layout ===== */
+  .app {
+    display: grid;
+    grid-template-columns: 1fr 300px;
+    gap: 24px;
+    max-width: 820px;
+    width: 100%;
+    align-items: start;
+  }
+  @media (max-width: 700px) {
+    .app { grid-template-columns: 1fr; max-width: 420px; }
+  }
+  .card {
+    background: var(--surface);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 32px;
+    transition: background var(--transition), border-color var(--transition), box-shadow var(--transition);
+  }
+  .card-sidebar { padding: 24px; }
+  /* ===== Header Row ===== */
+  .header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .header-row h1 { font-size: 22px; display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    background: none; border: none; cursor: pointer;
+    width: 36px; height: 36px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; color: var(--text-secondary);
+    transition: background 0.15s, color 0.15s;
+  }
+  .icon-btn:hover { background: var(--surface-border); color: var(--text); }
+  /* ===== Mode Tabs ===== */
+  .mode-tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--surface-border);
+    border-radius: var(--radius-sm);
+    padding: 4px;
+    margin-bottom: 24px;
+  }
+  .mode-tab {
+    flex: 1; padding: 8px 0; border: none; border-radius: 9px;
+    cursor: pointer; font-size: 13px; font-weight: 600;
+    background: transparent; color: var(--text-muted);
+    transition: all 0.2s;
+  }
+  .mode-tab.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .mode-tab[data-mode="focus"].active { color: var(--focus-color); }
+  .mode-tab[data-mode="shortBreak"].active { color: var(--break-color); }
+  .mode-tab[data-mode="longBreak"].active { color: #0984e3; }
+  /* ===== Timer Circle ===== */
+  .timer-ring-wrap {
+    position: relative;
+    width: 240px; height: 240px;
+    margin: 0 auto 16px;
+  }
+  .timer-ring-wrap svg { transform: rotate(-90deg); }
+  .timer-ring-bg { fill: none; stroke: var(--surface-border); stroke-width: 6; }
+  .timer-ring-fg {
+    fill: none; stroke: var(--accent);
+    stroke-width: 6; stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s ease, stroke 0.4s ease;
+  }
+  .timer-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .timer-display {
+    font-size: 58px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px; line-height: 1;
+    transition: color 0.3s;
+  }
+  .timer-display.ending { color: #e17055; }
+  body.dark .timer-display.ending { color: #fab1a0; }
+  .timer-mode-label {
+    font-size: 13px; color: var(--text-muted);
+    margin-top: 4px; font-weight: 500;
+  }
+  /* ===== Controls ===== */
+  .controls { display: flex; gap: 10px; justify-content: center; margin-bottom: 16px; }
+  .btn {
+    padding: 12px 28px; border: none; border-radius: var(--radius-sm);
+    font-size: 15px; font-weight: 600; cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn-primary {
+    min-width: 130px;
+    background: var(--accent); color: white;
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-secondary {
+    background: var(--surface-border); color: var(--text-secondary);
+  }
+  .btn-secondary:hover { color: var(--text); }
+  /* ===== Today Stats ===== */
+  .today-stats {
+    display: flex; justify-content: center; gap: 24px;
+    padding: 12px 0; margin-bottom: 12px;
+    font-size: 13px; color: var(--text-secondary);
+  }
+  .today-stats span strong { color: var(--text); font-size: 15px; }
+  /* ===== Settings Row ===== */
+  .settings-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    padding-top: 16px; border-top: 1px solid var(--surface-border);
+  }
+  .settings-grid label {
+    font-size: 11px; color: var(--text-muted);
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .settings-grid input {
+    width: 100%; padding: 6px 8px;
+    border: 1px solid var(--surface-border); border-radius: 8px;
+    font-size: 14px; text-align: center; background: transparent; color: var(--text);
+    transition: border-color 0.2s;
+  }
+  .settings-grid input:focus { outline: none; border-color: var(--accent); }
+  body.dark .settings-grid input { background: rgba(255,255,255,0.05); }
+  /* ===== Extra toggles row ===== */
+  .extra-row {
+    display: flex; flex-wrap: wrap; gap: 12px; justify-content: center;
+    padding-top: 12px; margin-top: 12px;
+    border-top: 1px solid var(--surface-border);
+  }
+  .toggle-item {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12px; color: var(--text-secondary); cursor: pointer;
+    user-select: none;
+  }
+  .toggle-item input[type="checkbox"] {
+    width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer;
+  }
+  .toggle-item select {
+    padding: 3px 6px; border: 1px solid var(--surface-border);
+    border-radius: 6px; font-size: 12px;
+    background: transparent; color: var(--text); cursor: pointer;
+  }
+  .toggle-item input[type="range"] {
+    width: 60px; accent-color: var(--accent); cursor: pointer;
+  }
+  /* ===== Sidebar: Tasks ===== */
+  .section-title {
+    font-size: 13px; font-weight: 600; color: var(--text-muted);
+    text-transform: uppercase; letter-spacing: 0.5px;
+    margin-bottom: 12px; display: flex; align-items: center; gap: 6px;
+  }
+  .task-input-row {
+    display: flex; gap: 6px; margin-bottom: 12px;
+  }
+  .task-input-row input {
+    flex: 1; padding: 8px 12px;
+    border: 1px solid var(--surface-border); border-radius: 9px;
+    font-size: 13px; background: transparent; color: var(--text);
+  }
+  .task-input-row input:focus { outline: none; border-color: var(--accent); }
+  .task-input-row input::placeholder { color: var(--text-muted); }
+  .task-input-row button {
+    padding: 8px 14px; border: none; border-radius: 9px;
+    background: var(--accent); color: white; font-size: 16px; cursor: pointer;
+    transition: 0.15s;
+  }
+  .task-input-row button:hover { filter: brightness(1.1); }
+  .task-list { list-style: none; max-height: 200px; overflow-y: auto; margin-bottom: 16px; }
+  .task-list::-webkit-scrollbar { width: 4px; }
+  .task-list::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 2px; }
+  .task-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 8px 8px 4px; border-radius: 8px;
+    cursor: pointer; transition: 0.15s; font-size: 13px;
+    border-bottom: 1px solid var(--surface-border);
+  }
+  .task-item:last-child { border-bottom: none; }
+  .task-item:hover { background: var(--surface-border); }
+  .task-item.active { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+  .task-check {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid var(--text-muted); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: 0.2s; background: transparent;
+  }
+  .task-check.done { background: var(--break-color); border-color: var(--break-color); }
+  .task-check.done::after { content: '✓'; color: white; font-size: 10px; font-weight: 700; }
+  .task-text { flex: 1; word-break: break-word; }
+  .task-text.done { text-decoration: line-through; color: var(--text-muted); }
+  .task-num {
+    font-size: 10px; color: var(--text-muted);
+    background: var(--surface-border); padding: 1px 6px; border-radius: 6px;
+    flex-shrink: 0;
+  }
+  .task-del {
+    background: none; border: none; cursor: pointer;
+    color: var(--text-muted); font-size: 14px; padding: 2px; border-radius: 4px;
+    opacity: 0; transition: 0.15s;
+  }
+  .task-item:hover .task-del { opacity: 1; }
+  .task-del:hover { color: #e17055; }
+  .task-empty {
+    text-align: center; padding: 20px 0;
+    color: var(--text-muted); font-size: 13px; line-height: 1.6;
+  }
+  /* ===== Sidebar: History ===== */
+  .history-list { max-height: 180px; overflow-y: auto; }
+  .history-list::-webkit-scrollbar { width: 4px; }
+  .history-list::-webkit-scrollbar-thumb { background: var(--surface-border); border-radius: 2px; }
+  .history-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 6px 4px; font-size: 12px; color: var(--text-secondary);
+    border-bottom: 1px solid var(--surface-border);
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-mode {
+    display: inline-block; padding: 1px 8px; border-radius: 6px;
+    font-size: 10px; font-weight: 600;
+    background: var(--surface-border);
+  }
+  .history-mode.focus { color: var(--focus-color); }
+  .history-mode.break { color: var(--break-color); }
+  .history-empty {
+    text-align: center; padding: 20px 0;
+    color: var(--text-muted); font-size: 13px;
+  }
+  .clear-history-btn {
+    display: block; width: 100%; margin-top: 8px;
+    padding: 6px; border: 1px solid var(--surface-border);
+    border-radius: 8px; background: transparent;
+    color: var(--text-muted); font-size: 11px; cursor: pointer;
+    transition: 0.15s;
+  }
+  .clear-history-btn:hover { border-color: #e17055; color: #e17055; }
+  /* ===== Keyboard Shortcuts Modal ===== */
+  .help-overlay {
+    display: none;
+    position: fixed; inset: 0; z-index: 100;
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(4px);
+    align-items: center; justify-content: center;
+  }
+  .help-overlay.open { display: flex; }
+  .help-card {
+    background: var(--surface); border-radius: var(--radius);
+    padding: 32px; max-width: 400px; width: 90%;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.2);
+  }
+  .help-card h2 { font-size: 18px; margin-bottom: 16px; }
+  .help-grid {
+    display: grid; grid-template-columns: auto 1fr; gap: 8px 16px;
+    font-size: 13px;
+  }
+  .help-grid kbd {
+    display: inline-block; padding: 2px 8px;
+    background: var(--surface-border); border-radius: 5px;
+    font-family: monospace; font-size: 12px;
+  }
+  .help-close {
+    display: block; margin: 16px auto 0;
+    padding: 8px 24px; border: none; border-radius: 9px;
+    background: var(--accent); color: white; cursor: pointer;
+    font-weight: 600; font-size: 14px;
+  }
+  /* ===== Toast ===== */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: var(--text); color: var(--bg);
+    padding: 10px 20px; border-radius: 10px; font-size: 13px;
+    opacity: 0; transition: all 0.3s ease; pointer-events: none; z-index: 200;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ===== Main Card ===== -->
+  <div class="card" id="mainCard">
+    <div class="header-row">
+      <h1>🍅 番茄时钟</h1>
+      <button class="icon-btn" id="helpBtn" title="快捷键" aria-label="帮助">⌘</button>
+    </div>
+
+    <div class="mode-tabs">
+      <button class="mode-tab active" data-mode="focus">专注</button>
+      <button class="mode-tab" data-mode="shortBreak">短休</button>
+      <button class="mode-tab" data-mode="longBreak">长休</button>
+    </div>
+
+    <div class="timer-ring-wrap">
+      <svg width="240" height="240" viewBox="0 0 240 240">
+        <circle class="timer-ring-bg" cx="120" cy="120" r="108"/>
+        <circle class="timer-ring-fg" id="ringFg" cx="120" cy="120" r="108"
+          stroke-dasharray="678.6" stroke-dashoffset="0"/>
+      </svg>
+      <div class="timer-center">
+        <div class="timer-display" id="timerDisplay">25:00</div>
+        <div class="timer-mode-label" id="timerModeLabel">专注时间</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn btn-primary" id="mainBtn">开始</button>
+      <button class="btn btn-secondary" id="resetBtn">⟳</button>
+    </div>
+
+    <div class="today-stats">
+      <span>🍅 今日 <strong id="todayCount">0</strong></span>
+      <span>⏱ 总时长 <strong id="todayMinutes">0</strong> 分</span>
+      <span>📅 连续 <strong id="streakCount">0</strong> 天</span>
+    </div>
+
+    <div class="settings-grid">
+      <label>专注(分)<input type="number" id="focusTime" value="25" min="1" max="120"></label>
+      <label>短休(分)<input type="number" id="shortBreakTime" value="5" min="1" max="30"></label>
+      <label>长休(分)<input type="number" id="longBreakTime" value="15" min="1" max="60"></label>
+      <label>长休间隔<input type="number" id="longBreakInterval" value="4" min="1" max="10"></label>
+    </div>
+
+    <div class="extra-row">
+      <label class="toggle-item">
+        <input type="checkbox" id="autoStartBreak"> 自动开始休息
+      </label>
+      <label class="toggle-item">
+        <input type="checkbox" id="autoStartFocus"> 自动开始专注
+      </label>
+      <label class="toggle-item">
+        🌙 <input type="checkbox" id="darkModeToggle">
+      </label>
+      <label class="toggle-item">
+        铃声
+        <select id="soundSelect">
+          <option value="gentle">柔和</option>
+          <option value="classic" selected>经典</option>
+          <option value="digital">数码</option>
+          <option value="none">静音</option>
+        </select>
+      </label>
+      <label class="toggle-item">
+        <input type="range" id="volumeSlider" min="0" max="100" value="70">
+      </label>
+    </div>
+  </div>
+
+  <!-- ===== Sidebar ===== -->
+  <div class="card card-sidebar">
+    <div class="section-title">📋 任务清单</div>
+    <div class="task-input-row">
+      <input type="text" id="taskInput" placeholder="添加任务..." maxlength="100">
+      <button id="addTaskBtn">+</button>
+    </div>
+    <ul class="task-list" id="taskList">
+      <li class="task-empty" id="taskEmpty">
+        🎯 添加一个任务<br>开始你的第一个番茄
+      </li>
+    </ul>
+
+    <div class="section-title" style="margin-top:16px;">🕐 今日记录</div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty" id="historyEmpty">还没有记录，开始一个番茄吧</div>
+    </div>
+    <button class="clear-history-btn" id="clearHistoryBtn">清除今日记录</button>
+  </div>
+</div>
+
+<!-- ===== Help Modal ===== -->
+<div class="help-overlay" id="helpOverlay">
+  <div class="help-card">
+    <h2>⌨️ 快捷键</h2>
+    <div class="help-grid">
+      <kbd>Space</kbd> <span>开始 / 暂停</span>
+      <kbd>R</kbd> <span>重置</span>
+      <kbd>1</kbd> <span>专注模式</span>
+      <kbd>2</kbd> <span>短休模式</span>
+      <kbd>3</kbd> <span>长休模式</span>
+      <kbd>N</kbd> <span>添加任务</span>
+      <kbd>D</kbd> <span>切换深色模式</span>
+      <kbd>?</kbd> <span>打开帮助</span>
+    </div>
+    <button class="help-close" id="helpCloseBtn">知道了</button>
+  </div>
+</div>
+
+<!-- ===== Toast ===== -->
+<div class="toast" id="toast"></div>
+
+<script>
+  // ================================================================
+  //  🍅  Tomato Clock — Full-Featured
+  // ================================================================
+
+  // ---- DOM refs ----
+  const timerDisplay = document.getElementById('timerDisplay');
+  const timerModeLabel = document.getElementById('timerModeLabel');
+  const ringFg = document.getElementById('ringFg');
+  const mainBtn = document.getElementById('mainBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const modeTabs = document.querySelectorAll('.mode-tab');
+  const focusInput = document.getElementById('focusTime');
+  const shortBreakInput = document.getElementById('shortBreakTime');
+  const longBreakInput = document.getElementById('longBreakTime');
+  const longBreakIntervalInput = document.getElementById('longBreakInterval');
+  const autoStartBreak = document.getElementById('autoStartBreak');
+  const autoStartFocus = document.getElementById('autoStartFocus');
+  const darkModeToggle = document.getElementById('darkModeToggle');
+  const soundSelect = document.getElementById('soundSelect');
+  const volumeSlider = document.getElementById('volumeSlider');
+  const todayCount = document.getElementById('todayCount');
+  const todayMinutes = document.getElementById('todayMinutes');
+  const streakCount = document.getElementById('streakCount');
+  const helpBtn = document.getElementById('helpBtn');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const helpCloseBtn = document.getElementById('helpCloseBtn');
+  const toast = document.getElementById('toast');
+  const taskInput = document.getElementById('taskInput');
+  const addTaskBtn = document.getElementById('addTaskBtn');
+  const taskList = document.getElementById('taskList');
+  const taskEmpty = document.getElementById('taskEmpty');
+  const historyList = document.getElementById('historyList');
+  const historyEmpty = document.getElementById('historyEmpty');
+  const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+
+  // CIRCUMFERENCE = 2 * π * 108 ≈ 678.6
+  const CIRCUM = 2 * Math.PI * 108;
+
+  // ---- State ----
+  let currentMode = 'focus';
+  let timeLeft = 25 * 60;
+  let totalTime = 25 * 60;
+  let isRunning = false;
+  let timerId = null;
+  let completedCycles = 0;          // today
+  let totalTodayMinutes = 0;
+  let isNotificationSent = false;   // prevent duplicate
+
+  // ---- Audio ----
+  let audioCtx = null;
+
+  function getVolume() { return (parseInt(volumeSlider.value) || 70) / 100; }
+
+  function playAlarm() {
+    const sound = soundSelect.value;
+    if (sound === 'none') return;
+    const vol = getVolume();
+    if (vol < 0.01) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (sound === 'gentle') playGentle(vol);
+      else if (sound === 'classic') playClassic(vol);
+      else if (sound === 'digital') playDigital(vol);
+    } catch(e) { /* silent */ }
+  }
+
+  function playGentle(vol) {
+    const now = audioCtx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, i) => {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.type = 'sine';
+      o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, now + i * 0.25);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.25 + 0.6);
+      o.start(now + i * 0.25); o.stop(now + i * 0.25 + 0.6);
+    });
+  }
+
+  function playClassic(vol) {
+    const now = audioCtx.currentTime;
+    for (let r = 0; r < 3; r++) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.type = 'sin';
+      o.frequency.value = 800;
+      g.gain.setValueAtTime(vol * 0.6, now + r * 0.35);
+      g.gain.exponentialRampToValueAtTime(0.001, now + r * 0.35 + 0.25);
+      o.start(now + r * 0.35); o.stop(now + r * 0.35 + 0.25);
+    }
+    // 最后一声长音
+    const o2 = audioCtx.createOscillator();
+    const g2 = audioCtx.createGain();
+    o2.connect(g2); g2.connect(audioCtx.destination);
+    o2.type = 'sin';
+    o2.frequency.value = 1200;
+    g2.gain.setValueAtTime(vol * 0.5, now + 1.1);
+    g2.gain.exponentialRampToValueAtTime(0.001, now + 1.1 + 0.6);
+    o2.start(now + 1.1); o2.stop(now + 1.1 + 0.6);
+  }
+
+  function playDigital(vol) {
+    const now = audioCtx.currentTime;
+    for (let i = 0; i < 5; i++) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.type = 'square';
+      o.frequency.value = i % 2 === 0 ? 660 : 880;
+      g.gain.setValueAtTime(vol * 0.2, now + i * 0.12);
+      g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.12 + 0.1);
+      o.start(now + i * 0.12); o.stop(now + i * 0.12 + 0.1);
+    }
+  }
+
+  // ---- Toast ----
+  let toastTimer = null;
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2500);
+  }
+
+  // ---- Storage ----
+  function loadData() {
+    try {
+      const d = JSON.parse(localStorage.getItem('pomodoro_data'));
+      if (d) {
+        completedCycles = d.cycles || 0;
+        totalTodayMinutes = d.minutes || 0;
+      }
+    } catch(e) {}
+    // dark mode
+    if (localStorage.getItem('pomodoro_dark') === 'true') {
+      document.body.classList.add('dark');
+      darkModeToggle.checked = true;
+    }
+  }
+  function saveData() {
+    localStorage.setItem('pomodoro_data', JSON.stringify({
+      date: new Date().toDateString(),
+      cycles: completedCycles,
+      minutes: totalTodayMinutes,
+    }));
+  }
+  function checkDayReset() {
+    try {
+      const d = JSON.parse(localStorage.getItem('pomodoro_data'));
+      if (d && d.date !== new Date().toDateString()) {
+        // 保存到历史
+        const hist = JSON.parse(localStorage.getItem('pomodoro_history') || '[]');
+        hist.push({ date: d.date, cycles: d.cycles, minutes: d.minutes });
+        if (hist.length > 365) hist.shift();
+        localStorage.setItem('pomodoro_history', JSON.stringify(hist));
+        completedCycles = 0;
+        totalTodayMinutes = 0;
+        saveData();
+        updateTodayStats();
+      } else if (d) {
+        completedCycles = d.cycles || 0;
+        totalTodayMinutes = d.minutes || 0;
+      }
+    } catch(e) {}
+  }
+
+  // ---- Streak ----
+  function calcStreak() {
+    try {
+      const hist = JSON.parse(localStorage.getItem('pomodoro_history') || '[]');
+      if (hist.length === 0) return completedCycles > 0 ? 1 : 0;
+      let streak = 0;
+      // 今天
+      if (completedCycles > 0) streak++;
+      else {
+        // 看昨天
+        const yesterday = new Date(Date.now() - 86400000).toDateString();
+        const last = hist[hist.length-1];
+        if (last && last.date === yesterday && last.cycles > 0) streak++;
+        else return 0;
+      }
+      // 往前数历史
+      for (let i = hist.length - 1; i >= 0; i--) {
+        const expected = new Date(Date.now() - (streak + 1) * 86400000).toDateString();
+        if (hist[i].date === expected && hist[i].cycles > 0) streak++;
+        else break;
+      }
+      return streak;
+    } catch(e) { return completedCycles > 0 ? 1 : 0; }
+  }
+
+  // ---- Render helpers ----
+  function updateTodayStats() {
+    todayCount.textContent = completedCycles;
+    todayMinutes.textContent = totalTodayMinutes;
+    streakCount.textContent = calcStreak();
+  }
+  function updateRing() {
+    const ratio = totalTime > 0 ? timeLeft / totalTime : 0;
+    ringFg.style.strokeDashoffset = CIRCUM * (1 - ratio);
+    ringFg.style.stroke = currentMode === 'focus' ? 'var(--focus-color)' : 'var(--break-color)';
+  }
+  function updateDisplay() {
+    const m = Math.floor(timeLeft / 60);
+    const s = timeLeft % 60;
+    timerDisplay.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    timerDisplay.classList.toggle('ending', timeLeft > 0 && timeLeft <= 10);
+    updateRing();
+    // document title
+    const icon = currentMode === 'focus' ? '🍅' : '☕';
+    document.title = isRunning ? `${icon} ${timerDisplay.textContent} — 番茄时钟` : '🍅 番茄时钟';
+  }
+
+  // ---- Core timer ----
+  function getModeTime(mode) {
+    if (mode === 'focus') return Math.max(1, parseInt(focusInput.value) || 25);
+    if (mode === 'shortBreak') return Math.max(1, parseInt(shortBreakInput.value) || 5);
+    return Math.max(1, parseInt(longBreakInput.value) || 15);
+  }
+  function getModeLabel(mode) {
+    return { focus: '专注时间', shortBreak: '短休时间', longBreak: '长休时间' }[mode] || '';
+  }
+  function setAccent(mode) {
+    document.documentElement.style.setProperty('--accent', mode === 'focus' ? 'var(--focus-color)' : 'var(--break-color)');
+  }
+
+  function tick() {
+    timeLeft--;
+    updateDisplay();
+    if (timeLeft <= 0) {
+      clearInterval(timerId); timerId = null;
+      isRunning = false;
+      mainBtn.textContent = '开始';
+      playAlarm();
+      if (navigator.vibrate) navigator.vibrate(500);
+      // notification
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const names = { focus: '🎉 专注完成！休息一下吧', shortBreak: '☕ 休息结束，继续专注！', longBreak: '🌿 长休结束，继续加油！' };
+        new Notification('🍅 番茄时钟', { body: names[currentMode] || '时间到！' });
+      }
+      // 暂停时也通知用户（可在页面内）
+      if (document.hidden) showToast('⏰ 时间到！');
+      // 记录
+      if (currentMode === 'focus') {
+        completedCycles++;
+        totalTodayMinutes += Math.round(getModeTime('focus'));
+        saveData();
+        updateTodayStats();
+        addHistoryItem('focus', getModeTime('focus'));
+      } else {
+        addHistoryItem(currentMode === 'shortBreak' ? 'shortBreak' : 'longBreak', getModeTime(currentMode));
+      }
+      // 自动切换模式
+      if (currentMode === 'focus') {
+        const interval = Math.max(1, parseInt(longBreakIntervalInput.value) || 4);
+        const nextMode = (completedCycles % interval === 0) ? 'longBreak' : 'shortBreak';
+        const auto = autoStartBreak.checked;
+        switchMode(nextMode);
+        if (auto) {
+          // 短暂延迟后自动开始
+          setTimeout(() => { if (!isRunning && timeLeft > 0) startTimer(); }, 500);
+        }
+      } else {
+        switchMode('focus');
+        if (autoStartFocus.checked) {
+          setTimeout(() => { if (!isRunning && timeLeft > 0) startTimer(); }, 500);
+        }
+      }
+    }
+  }
+
+  function startTimer() {
+    if (timeLeft <= 0) {
+      // 已结束，重新设置
+      const t = getModeTime(currentMode);
+      timeLeft = t * 60; totalTime = timeLeft;
+    }
+    if (isRunning) {
+      // pause
+      clearInterval(timerId); timerId = null;
+      isRunning = false;
+      mainBtn.textContent = '继续';
+      document.title = '🍅 番茄时钟';
+      return;
+    }
+    isRunning = true;
+    mainBtn.textContent = '暂停';
+    isNotificationSent = false;
+    if ('Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission();
+    }
+    timerId = setInterval(tick, 1000);
+    updateDisplay();
+  }
+
+  function resetTimer() {
+    clearInterval(timerId); timerId = null;
+    isRunning = false;
+    mainBtn.textContent = '开始';
+    const t = getModeTime(currentMode);
+    timeLeft = t * 60; totalTime = timeLeft;
+    updateDisplay();
+    document.title = '🍅 番茄时钟';
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    modeTabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+    clearInterval(timerId); timerId = null;
+    isRunning = false;
+    mainBtn.textContent = '开始';
+    const t = getModeTime(mode);
+    timeLeft = t * 60; totalTime = timeLeft;
+    timerModeLabel.textContent = getModeLabel(mode);
+    setAccent(mode);
+    updateDisplay();
+    document.title = '🍅 番茄时钟';
+  }
+
+  // ---- History ----
+  function addHistoryItem(type, minutes) {
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+    const label = { focus: '🍅 专注', shortBreak: '☕ 短休', longBreak: '🌿 长休' }[type] || type;
+    const cls = type === 'focus' ? 'focus' : 'break';
+    const div = document.createElement('div');
+    div.className = 'history-item';
+    div.innerHTML = `<span>${timeStr} <span class="history-mode ${cls}">${label}</span></span><span>${minutes} 分</span>`;
+    historyList.insertBefore(div, historyList.firstChild);
+    historyEmpty.style.display = 'none';
+    // 最多30条
+    while (historyList.children.length > 30) historyList.lastChild.remove();
+    // 存localStorage
+    saveHistoryToLS();
+  }
+
+  function saveHistoryToLS() {
+    const items = [];
+    historyList.querySelectorAll('.history-item').forEach(el => {
+      const text = el.textContent.trim();
+      items.push(text);
+    });
+    localStorage.setItem('pomodoro_today_history', JSON.stringify(items));
+  }
+
+  function loadHistory() {
+    try {
+      const items = JSON.parse(localStorage.getItem('pomodoro_today_history'));
+      if (items && items.length) {
+        historyEmpty.style.display = 'none';
+        items.forEach(text => {
+          const div = document.createElement('div');
+          div.className = 'history-item';
+          div.textContent = text;
+          historyList.insertBefore(div, historyList.firstChild);
+        });
+      }
+    } catch(e) {}
+  }
+
+  // ---- Tasks ----
+  let tasks = [];
+  let activeTaskId = null;
+
+  function loadTasks() {
+    try {
+      tasks = JSON.parse(localStorage.getItem('pomodoro_tasks')) || [];
+    } catch(e) { tasks = []; }
+    renderTasks();
+  }
+  function saveTasks() {
+    localStorage.setItem('pomodoro_tasks', JSON.stringify(tasks));
+  }
+  function renderTasks() {
+    taskList.innerHTML = '';
+    if (tasks.length === 0) {
+      taskList.appendChild(taskEmpty);
+      return;
+    }
+    taskEmpty.remove();
+    tasks.forEach((task, idx) => {
+      const li = document.createElement('li');
+      li.className = `task-item${task.id === activeTaskId ? ' active' : ''}`;
+      li.dataset.id = task.id;
+      li.innerHTML = `
+        <div class="task-check${task.done ? ' done' : ''}"></div>
+        <span class="task-text${task.done ? ' done' : ''}">${escapeHtml(task.text)}</span>
+        <span class="task-num">${task.pomodoros || 0}🍅</span>
+        <button class="task-del" aria-label="删除">✕</button>
+      `;
+      // 完成/激活
+      li.querySelector('.task-check').addEventListener('click', (e) => {
+        e.stopPropagation();
+        task.done = !task.done;
+        saveTasks(); renderTasks();
+      });
+      li.addEventListener('click', () => {
+        if (!task.done) {
+          activeTaskId = task.id;
+          saveTasks(); renderTasks();
+        }
+      });
+      li.querySelector('.task-del').addEventListener('click', (e) => {
+        e.stopPropagation();
+        tasks.splice(idx, 1);
+        if (activeTaskId === task.id) activeTaskId = tasks.find(t => !t.done)?.id || null;
+        saveTasks(); renderTasks();
+      });
+      taskList.appendChild(li);
+    });
+  }
+  function escapeHtml(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  function addTask(text) {
+    text = text.trim();
+    if (!text) return;
+    tasks.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2,6), text, done: false, pomodoros: 0 });
+    if (tasks.length === 1 && !tasks[0].done) activeTaskId = tasks[0].id;
+    saveTasks(); renderTasks();
+  }
+
+  // ---- Dark mode ----
+  darkModeToggle.addEventListener('change', () => {
+    document.body.classList.toggle('dark', darkModeToggle.checked);
+    localStorage.setItem('pomodoro_dark', darkModeToggle.checked);
+  });
+
+  // ---- Event listeners ----
+  mainBtn.addEventListener('click', startTimer);
+  resetBtn.addEventListener('click', resetTimer);
+
+  modeTabs.forEach(tab => tab.addEventListener('click', () => {
+    if (isRunning) { clearInterval(timerId); timerId = null; isRunning = false; }
+    switchMode(tab.dataset.mode);
+  }));
+
+  [focusInput, shortBreakInput, longBreakInput, longBreakIntervalInput].forEach(inp => {
+    inp.addEventListener('change', () => {
+      if (!isRunning) {
+        const t = getModeTime(currentMode);
+        timeLeft = t * 60; totalTime = timeLeft;
+        updateDisplay();
+      }
+    });
+  });
+
+  // Tasks
+  addTaskBtn.addEventListener('click', () => { addTask(taskInput.value); taskInput.value = ''; });
+  taskInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { addTask(taskInput.value); taskInput.value = ''; }
+  });
+
+  // Clear history
+  clearHistoryBtn.addEventListener('click', () => {
+    historyList.innerHTML = '<div class="history-empty" id="historyEmpty">还没有记录，开始一个番茄吧</div>';
+    localStorage.removeItem('pomodoro_today_history');
+  });
+
+  // Help
+  helpBtn.addEventListener('click', () => helpOverlay.classList.add('open'));
+  helpCloseBtn.addEventListener('click', () => helpOverlay.classList.remove('open'));
+  helpOverlay.addEventListener('click', (e) => { if (e.target === helpOverlay) helpOverlay.classList.remove('open'); });
+
+  // ---- Keyboard Shortcuts ----
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+    switch(e.key) {
+      case ' ':
+      case 'Space':
+        e.preventDefault(); startTimer(); break;
+      case 'r': case 'R':
+        resetTimer(); break;
+      case '1': switchMode('focus'); break;
+      case '2': switchMode('shortBreak'); break;
+      case '3': switchMode('longBreak'); break;
+      case 'n': case 'N':
+        taskInput.focus(); taskInput.select(); break;
+      case 'd': case 'D':
+        darkModeToggle.checked = !darkModeToggle.checked;
+        darkModeToggle.dispatchEvent(new Event('change')); break;
+      case '?':
+        helpOverlay.classList.toggle('open'); break;
+      case 'Escape':
+        helpOverlay.classList.remove('open'); break;
+    }
+  });
+
+  // ---- Visibility change - 自动校准 ----
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && isRunning && timerId) {
+      // 重新计算剩余时间
+    }
+  });
+
+  // ---- Init ----
+  checkDayReset();
+  loadData();
+  updateTodayStats();
+  loadHistory();
+  loadTasks();
+  const t = getModeTime('focus');
+  timeLeft = t * 60; totalTime = timeLeft;
+  timerModeLabel.textContent = getModeLabel('focus');
+  setAccent('focus');
+  updateDisplay();
+</script>
+</body>
+</html>
